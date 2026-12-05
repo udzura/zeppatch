@@ -39,10 +39,13 @@ module Zeppatch
                 when 0x00 # NOP
                   4
                 when 0x01, 0x11, 0x21 # LD BC/DE/HL, nn
+                  # 00 pp 0001 selects the pair (00 = BC, 01 = DE, 10 = HL).
                   load_pair(opcode)
                   10
-                when 0x06, 0x0E, 0x16, 0x1E, 0x26, 0x2E, 0x36, 0x3E # LD r, n / LD (HL), n
-                  dest = (opcode >> 3) & 7
+                when 0x06, 0x0E, 0x16, 0x1E, 0x26, 0x2E, 0x36, 0x3E
+                  # LD r, n / LD (HL), n share the pattern 00 ddd 110.
+                  # Only ddd varies (B, C, D, E, H, L, (HL), A). The next byte is n.
+                  dest = (opcode >> 3) & 0b111
                   write_operand(dest, fetch8)
                   dest == 6 ? 10 : 7
                 when 0x32 # LD (nn), A
@@ -52,8 +55,8 @@ module Zeppatch
                   @halted = true
                   4
                 when 0x40..0x7F # LD: 01 ddd sss, except HALT above
-                  dest = (opcode >> 3) & 7
-                  src = opcode & 7
+                  dest = (opcode >> 3) & 0b111
+                  src = opcode & 0b111
                   write_operand(dest, read_operand(src))
                   (dest == 6 || src == 6) ? 7 : 4
                 else
