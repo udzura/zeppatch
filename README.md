@@ -1,6 +1,8 @@
 # zeppatch
 Z80 emulator in (almost) pure ruby + spinel
 
+The name comes from the Japanese 「ゼッパチ」 (zeppachi) and can also be read as **Z80 Emulator Port with a Pile of Patches**, a backronym we came up with later.
+
 ## ドキュメント
 
 - [実装ロードマップ](docs/roadmap.md)
