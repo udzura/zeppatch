@@ -39,7 +39,12 @@ module Zeppatch
                 when 0x00 # NOP
                   4
                 when 0x01, 0x11, 0x21 # LD BC/DE/HL, nn
-                  # 00 pp 0001 selects the pair (00 = BC, 01 = DE, 10 = HL).
+                  #   7 6   5 4   3 2 1 0
+                  # +-----+-----+---------+
+                  # | 0 0 | p p | 0 0 0 1 |
+                  # +-----+-----+---------+
+                  #  fixed  pair    fixed
+                  # pp selects the pair (00 = BC, 01 = DE, 10 = HL).
                   # pp = 11 gives 0x31 (LD SP, nn), planned for step 5.
                   load_pair(opcode)
                   10
