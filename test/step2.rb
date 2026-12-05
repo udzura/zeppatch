@@ -65,6 +65,7 @@ def test_transfer_table
       cpu = load_program(ram, setup)
       7.times { raise "LD r, n timing" unless cpu.step == 7 }
       ram.write8(0x5566, 0x77)
+      # Build 01 ddd sss. Multiplying dest by 8 leaves the low 3 bits for src.
       opcode = 0x40 + dest * 8 + src
       ram.write8(setup.length, opcode)
 
@@ -73,6 +74,7 @@ def test_transfer_table
       halted = opcode == 0x76
       timing = !halted && (dest == 6 || src == 6) ? 7 : 4
       elapsed = cpu.step
+      # Check memory at the original HL even if the instruction changed H or L.
       actual = [cpu.b, cpu.c, cpu.d, cpu.e, cpu.h, cpu.l, ram.read8(0x5566), cpu.a]
       raise sprintf("wrong transfer for 0x%02X", opcode) unless actual == expected
       raise sprintf("wrong timing for 0x%02X", opcode) unless elapsed == timing

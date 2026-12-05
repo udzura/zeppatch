@@ -40,6 +40,7 @@ module Zeppatch
                   4
                 when 0x01, 0x11, 0x21 # LD BC/DE/HL, nn
                   # 00 pp 0001 selects the pair (00 = BC, 01 = DE, 10 = HL).
+                  # pp = 11 gives 0x31 (LD SP, nn), planned for step 5.
                   load_pair(opcode)
                   10
                 when 0x06, 0x0E, 0x16, 0x1E, 0x26, 0x2E, 0x36, 0x3E
@@ -47,17 +48,21 @@ module Zeppatch
                   # Only ddd varies (B, C, D, E, H, L, (HL), A). The next byte is n.
                   dest = (opcode >> 3) & 0b111
                   write_operand(dest, fetch8)
+                  # Writing to (HL) adds 3 T to the 7 T immediate load.
                   dest == 6 ? 10 : 7
                 when 0x32 # LD (nn), A
                   @memory.write8(fetch16, @a)
                   13
                 when 0x76 # HALT
+                  # 01 110 110 occupies the (HL), (HL) slot. Match it before the LD range.
                   @halted = true
                   4
-                when 0x40..0x7F # LD: 01 ddd sss, except HALT above
+                when 0x40..0x7F # LD
+                  # 01 ddd sss encodes the destination and source in the opcode itself.
                   dest = (opcode >> 3) & 0b111
                   src = opcode & 0b111
                   write_operand(dest, read_operand(src))
+                  # Code 6 on either side adds one memory access (3 T) to the 4 T fetch.
                   (dest == 6 || src == 6) ? 7 : 4
                 else
                   @pc = start_pc
