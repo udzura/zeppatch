@@ -7,12 +7,9 @@ module Zeppatch
       @memory = memory
       @pc = pc & 0xFFFF
       @a = 0
-      @b = 0
-      @c = 0
-      @d = 0
-      @e = 0
-      @h = 0
-      @l = 0
+      @b, @c = 0, 0
+      @d, @e = 0, 0
+      @h, @l = 0, 0
       @halted = false
       @t_states = 0
     end
@@ -95,14 +92,11 @@ module Zeppatch
       high = fetch8
       case opcode
       when 0x01
-        @b = high
-        @c = low
+        @b, @c = high, low
       when 0x11
-        @d = high
-        @e = low
+        @d, @e = high, low
       when 0x21
-        @h = high
-        @l = low
+        @h, @l = high, low
       end
     end
 
