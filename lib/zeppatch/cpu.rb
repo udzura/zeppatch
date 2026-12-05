@@ -44,8 +44,13 @@ module Zeppatch
                   load_pair(opcode)
                   10
                 when 0x06, 0x0E, 0x16, 0x1E, 0x26, 0x2E, 0x36, 0x3E
-                  # LD r, n / LD (HL), n share the pattern 00 ddd 110.
-                  # Only ddd varies (B, C, D, E, H, L, (HL), A). The next byte is n.
+                  # LD r, n / LD (HL), n. The next byte is n.
+                  #   7 6   5 4 3   2 1 0
+                  # +-----+-------+-------+
+                  # | 0 0 | d d d | 1 1 0 |
+                  # +-----+-------+-------+
+                  #  fixed   dest    fixed
+                  # ddd selects B, C, D, E, H, L, (HL) or A.
                   dest = (opcode >> 3) & 0b111
                   write_operand(dest, fetch8)
                   # Writing to (HL) adds 3 T to the 7 T immediate load.
@@ -58,7 +63,12 @@ module Zeppatch
                   @halted = true
                   4
                 when 0x40..0x7F # LD
-                  # 01 ddd sss encodes the destination and source in the opcode itself.
+                  # LD encodes both operands in this byte.
+                  #   7 6   5 4 3   2 1 0
+                  # +-----+-------+-------+
+                  # | 0 1 | d d d | s s s |
+                  # +-----+-------+-------+
+                  #  fixed   dest     src
                   dest = (opcode >> 3) & 0b111
                   src = opcode & 0b111
                   write_operand(dest, read_operand(src))
