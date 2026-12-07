@@ -1,12 +1,21 @@
 module Zeppatch
   class CPU
+    # F:  7   6   5   4   3    2   1   0
+    #     S   Z   -   H   -   P/V  N   C
+    FLAG_S  = 0x80
+    FLAG_Z  = 0x40
+    FLAG_H  = 0x10
+    FLAG_PV = 0x04
+    FLAG_N  = 0x02
+    FLAG_C  = 0x01
+
     attr_reader :pc, :t_states
-    attr_reader :a, :b, :c, :d, :e, :h, :l
+    attr_reader :a, :f, :b, :c, :d, :e, :h, :l
 
     def initialize(memory, pc = 0)
       @memory = memory
       @pc = pc & 0xFFFF
-      @a = 0
+      @a, @f = 0, 0
       @b, @c = 0, 0
       @d, @e = 0, 0
       @h, @l = 0, 0
@@ -16,6 +25,10 @@ module Zeppatch
 
     def halted?
       @halted
+    end
+
+    def zero_flag?
+      (@f & FLAG_Z) != 0
     end
 
     def bc
@@ -79,6 +92,46 @@ module Zeppatch
                   write_operand(dest, read_operand(src))
                   # Code 6 on either side adds one memory access (3 T) to the 4 T fetch.
                   (dest == 6 || src == 6) ? 7 : 4
+                when 0x80 # ADD A, B
+                  # ADD, SUB and CP use the same register encoding.
+                  #   7 6   5 4 3   2 1 0
+                  # +-----+-------+-------+
+                  # | 1 0 | o o o | s s s |
+                  # +-----+-------+-------+
+                  #  fixed    op     src
+                  # ooo = 000 (ADD), 010 (SUB), 111 (CP). Here sss = 000 (B).
+                  @a = add8(@a, @b)
+                  4
+                when 0x90 # SUB B
+                  @a = subtract8(@a, @b)
+                  4
+                when 0xB8 # CP B
+                  # Keep the flags from A - B and discard the difference.
+                  subtract8(@a, @b)
+                  4
+                when 0x05 # DEC B
+                  #   7 6   5 4 3   2 1 0
+                  # +-----+-------+-------+
+                  # | 0 0 | d d d | 1 0 1 |
+                  # +-----+-------+-------+
+                  #  fixed   dest    fixed
+                  # ddd = 000 (B). DEC preserves the previous carry flag.
+                  carry = @f & FLAG_C
+                  @b = subtract8(@b, 1)
+                  @f = (@f & ~FLAG_C) | carry
+                  4
+                when 0x18 # JR e
+                  jump_relative(true)
+                when 0x20 # JR NZ, e
+                  # Conditional JR uses cc = 00 (NZ) or 01 (Z) here.
+                  #   7 6 5   4 3   2 1 0
+                  # +-------+-----+-------+
+                  # | 0 0 1 | c c | 0 0 0 |
+                  # +-------+-----+-------+
+                  #   fixed  cond.   fixed
+                  jump_relative(!zero_flag?)
+                when 0x28 # JR Z, e
+                  jump_relative(zero_flag?)
                 else
                   @pc = start_pc
                   raise sprintf("Unsupported opcode 0x%02X at 0x%04X", opcode, start_pc)
@@ -108,6 +161,45 @@ module Zeppatch
       low = fetch8
       high = fetch8
       (high << 8) | low
+    end
+
+    def signed8(byte)
+      byte < 0x80 ? byte : byte - 0x100
+    end
+
+    # S and Z use the byte stored in the CPU. Overflow uses the full signed result.
+    def result_flags(byte, signed_result)
+      flags = byte & FLAG_S
+      flags |= FLAG_Z if byte == 0
+      flags |= FLAG_PV if signed_result < -128 || signed_result > 127
+      flags
+    end
+
+    def add8(left, right)
+      sum = left + right
+      result = sum & 0xFF
+      @f = result_flags(result, signed8(left) + signed8(right))
+      @f |= FLAG_H if (left & 0x0F) + (right & 0x0F) > 0x0F
+      @f |= FLAG_C if sum > 0xFF
+      result
+    end
+
+    def subtract8(left, right)
+      result = (left - right) & 0xFF
+      @f = result_flags(result, signed8(left) - signed8(right)) | FLAG_N
+      # H signals a borrow across the 4-bit boundary, C across the 8-bit boundary.
+      @f |= FLAG_H if (left & 0x0F) < (right & 0x0F)
+      @f |= FLAG_C if left < right
+      result
+    end
+
+    def jump_relative(taken)
+      # Reading the displacement puts PC at the next instruction, even if we fall through.
+      displacement = signed8(fetch8)
+      return 7 unless taken # 4 T for the opcode and 3 T for the displacement
+
+      @pc = (@pc + displacement) & 0xFFFF
+      12 # Taking the jump adds 5 T.
     end
 
     def load_pair(opcode)
