@@ -1,3 +1,5 @@
+require_relative "null_ports"
+
 module Zeppatch
   class CPU
     # F:  7   6   5   4   3    2   1   0
@@ -12,8 +14,9 @@ module Zeppatch
     attr_reader :pc, :t_states
     attr_reader :a, :f, :b, :c, :d, :e, :h, :l
 
-    def initialize(memory, pc = 0)
+    def initialize(memory, pc = 0, ports: NullPorts.new)
       @memory = memory
+      @ports = ports
       @pc = pc & 0xFFFF
       @a, @f = 0, 0
       @b, @c = 0, 0
@@ -132,6 +135,17 @@ module Zeppatch
                   jump_relative(!zero_flag?)
                 when 0x28 # JR Z, e
                   jump_relative(zero_flag?)
+                when 0xD3 # OUT (n), A
+                  #   7 6 5 4   3   2 1 0       next byte
+                  # +---------+---+-------+    +----------+
+                  # | 1 1 0 1 | d | 0 1 1 |    |    n     |
+                  # +---------+---+-------+    +----------+
+                  # d = 0: OUT, d = 1: IN. Both take 4 + 3 + 4 T.
+                  @ports.output(immediate_port, @a)
+                  11
+                when 0xDB # IN A, (n)
+                  @a = @ports.input(immediate_port) & 0xFF
+                  11
                 else
                   @pc = start_pc
                   raise sprintf("Unsupported opcode 0x%02X at 0x%04X", opcode, start_pc)
@@ -161,6 +175,11 @@ module Zeppatch
       low = fetch8
       high = fetch8
       (high << 8) | low
+    end
+
+    def immediate_port
+      # A supplies the high byte, including its old value before IN replaces it.
+      (@a << 8) | fetch8
     end
 
     def signed8(byte)
